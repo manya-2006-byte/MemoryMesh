@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpectoV – MemoryMesh | Conflict-Aware AI Memory</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/10.1.5/standalone/umd/vis-network.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --current: #10b981;
+      --historical: #64748b;
+      --disputed: #ef4444;
+      --rejected: #52525b;
+      --supersedes: #f59e0b;
+      --modifies: #a855f7;
+      --coexists: #14b8a6;
+      --depends: #38bdf8;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #0b1120;
+      font-size: 16px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .stats-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .stat-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .pill-current { color: var(--current); border-color: rgba(16, 185, 129, 0.4); }
+    .pill-historical { color: #cbd5e1; border-color: rgba(100, 116, 139, 0.5); }
+    .pill-disputed { color: #fca5a5; border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.12); }
+    .pill-rejected { color: #a1a1aa; }
+
+    .scenario-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      transition: all 0.15s ease;
+    }
+    button:hover { border-color: var(--accent); background: #263449; }
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: transparent;
+      color: #fff;
+    }
+    button.primary:hover { filter: brightness(1.1); }
+    button.danger {
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+    button.danger:hover { background: rgba(239, 68, 68, 0.18); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 350px minmax(420px, 1fr) 390px;
+      gap: 14px;
+      padding: 14px;
+      min-height: calc(100vh - 66px);
+    }
+
+    @media (max-width: 1280px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(30, 41, 59, 0.45);
+    }
+    .panel-header h2 {
+      margin: 0;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #cbd5e1;
+    }
+    .panel-body {
+      padding: 14px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    input, textarea, select {
+      width: 100%;
+      padding: 8px 10px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 13px;
+      font-family: inherit;
+      margin-bottom: 10px;
+    }
+    input:focus, textarea:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    textarea { resize: vertical; min-height: 62px; }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .preset-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .chip {
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .chip:hover { color: var(--text); border-color: var(--accent); }
+
+    .decision-card {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .badge-ADD { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.45); }
+    .badge-REPLACE { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45); }
+    .badge-MODIFY { background: rgba(168, 85, 247, 0.2); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.45); }
+    .badge-COEXIST { background: rgba(20, 184, 166, 0.2); color: #5eead4; border: 1px solid rgba(20, 184, 166, 0.45); }
+    .badge-REJECT { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
+
+    .status-current { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .status-historical { background: rgba(100, 116, 139, 0.25); color: #cbd5e1; border: 1px solid rgba(100, 116, 139, 0.45); }
+    .status-disputed { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.5); }
+    .status-rejected { background: rgba(82, 82, 91, 0.3); color: #a1a1aa; border: 1px solid rgba(113, 113, 122, 0.4); }
+
+    #graph-container {
+      width: 100%;
+      height: 460px;
+      background: radial-gradient(circle at center, #0f172a 0%, #090e1a 100%);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 8px 14px;
+      font-size: 11px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      background: #0f172a;
+      align-items: center;
+    }
+    .dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 4px;
+    }
+    .line-swatch {
+      display: inline-block;
+      width: 16px;
+      height: 2px;
+      vertical-align: middle;
+      margin-right: 4px;
+    }
+
+    .node-inspector {
+      padding: 12px 14px;
+      font-size: 12px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: #0f172a;
+    }
+    .tab-btn {
+      flex: 1;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      padding: 10px;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: rgba(56, 189, 248, 0.06);
+    }
+
+    .card-item {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 10px;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+    .card-item.conflict-card {
+      border-color: rgba(239, 68, 68, 0.55);
+      background: rgba(239, 68, 68, 0.08);
+    }
+    .answer-box {
+      padding: 10px 12px;
+      border-radius: 7px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-size: 12.5px;
+      margin-bottom: 10px;
+    }
+    .muted { color: var(--muted); font-size: 11.5px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; }
+    .tag {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10.5px;
+      background: #1e293b;
+      color: #93c5fd;
+      margin-right: 4px;
+    }
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: none;
+      margin: 0;
+      cursor: pointer;
+    }
+    .checkbox-label input { width: auto; margin: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-logo">M</div>
+      <div>
+        <h1>SpectoV – MemoryMesh</h1>
+        <p>Conflict-Aware Long-Term AI Memory · Temporal, Provenance &amp; Dependency Graph</p>
+      </div>
+    </div>
+
+    <div class="stats-bar" id="stats-bar">
+      <span class="stat-pill pill-current">Current: <span id="stat-current">0</span></span>
+      <span class="stat-pill pill-historical">Historical: <span id="stat-historical">0</span></span>
+      <span class="stat-pill pill-disputed">Disputed: <span id="stat-disputed">0</span></span>
+      <span class="stat-pill pill-rejected">Rejected: <span id="stat-rejected">0</span></span>
+      <span class="stat-pill">Conflicts: <span id="stat-conflicts">0</span></span>
+    </div>
+
+    <div class="scenario-bar">
+      <button onclick="loadScenario('server_migration')">Server A Migration</button>
+      <button onclick="loadScenario('multi_source_contradiction')">Multi-Source Conflict</button>
+      <button onclick="loadScenario('context_isolation')">Context Isolation</button>
+      <button class="primary" onclick="loadScenario('all')">Load Full Mesh</button>
+      <button class="danger" onclick="resetMesh()">Reset</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- LEFT: INGEST + DECISION INSPECTOR -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Ingest Memory</h2>
+        <span class="muted">Zero-API Deterministic Engine</span>
+      </div>
+      <div class="panel-body">
+        <div class="preset-chips">
+          <button type="button" class="chip" onclick="fillPreset('migration')">+ Migrate Server A &rarr; 3.13</button>
+          <button type="button" class="chip" onclick="fillPreset('refine')">+ Refine with gRPC</button>
+          <button type="button" class="chip" onclick="fillPreset('staging')">+ Staging Python 3.11</button>
+          <button type="button" class="chip" onclick="fillPreset('rumor')">+ Low-Conf Rumor</button>
+        </div>
+
+        <form id="ingest-form" onsubmit="submitMemory(event)">
+          <label for="in-content">Memory Claim</label>
+          <textarea id="in-content" placeholder="e.g., Server A migrated to Python 3.12." required></textarea>
+
+          <div class="row-2">
+            <div>
+              <label for="in-entity">Entity (Optional)</label>
+              <input id="in-entity" placeholder="Auto-extracted (e.g. Server A)" />
+            </div>
+            <div>
+              <label for="in-context">Context Tags</label>
+              <input id="in-context" placeholder="Auto from text, or env:prod, env:staging" />
+            </div>
+          </div>
+
+          <div class="row-2">
+            <div>
+              <label for="in-source">Source Name</label>
+              <input id="in-source" value="sre-console" required />
+            </div>
+            <div>
+              <label for="in-source-type">Source Type</label>
+              <select id="in-source-type" onchange="syncDefaultReliability()">
+                <option value="deployment_log">deployment_log (0.92)</option>
+                <option value="telemetry">telemetry (0.95)</option>
+                <option value="official_doc">official_doc (0.90)</option>
+                <option value="runbook">runbook (0.88)</option>
+                <option value="engineer" selected>engineer (0.85)</option>
+                <option value="meeting_notes">meeting_notes (0.72)</option>
+                <option value="slack">slack (0.65)</option>
+                <option value="rumor">rumor (0.22)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row-2">
+            <div>
+              <label for="in-reliability">Reliability: <span id="rel-val">0.85</span></label>
+              <input id="in-reliability" type="range" min="0" max="1" step="0.01" value="0.85"
+                oninput="document.getElementById('rel-val').textContent=parseFloat(this.value).toFixed(2)" />
+            </div>
+            <div>
+              <label for="in-depends">Depends On (Optional)</label>
+              <input id="in-depends" placeholder="e.g., Server A" />
+            </div>
+          </div>
+
+          <label for="in-timestamp">Valid From Timestamp (UTC, Optional)</label>
+          <div style="display:flex; gap:6px; align-items:center; margin-bottom:10px;">
+            <input id="in-timestamp" style="margin-bottom:0; flex:1;" placeholder="e.g. 2026-02-20T09:00:00Z or 2026-02-20"
+              oninput="syncPickerFromText('in-timestamp', 'in-timestamp-picker')" />
+            <input id="in-timestamp-picker" type="datetime-local" style="margin-bottom:0; width:42px; padding:6px 4px;"
+              title="Pick UTC date/time"
+              onchange="syncTextFromPicker('in-timestamp-picker', 'in-timestamp')" />
+            <button type="button" onclick="setTimestampNow()" style="padding:7px 8px;" title="Set to current UTC time">Now</button>
+            <button type="button" onclick="clearTimestamp('in-timestamp', 'in-timestamp-picker')" style="padding:7px 8px;" title="Clear timestamp">Clear</button>
+          </div>
+
+          <button type="submit" class="primary" style="width:100%;">Ingest &amp; Evaluate Decision</button>
+        </form>
+
+        <div id="decision-output" class="decision-card" style="display:none;"></div>
+      </div>
+    </section>
+
+    <!-- CENTER: LIVE VIS-NETWORK GRAPH + NODE INSPECTOR -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Live Memory Graph</h2>
+        <div style="display:flex; gap:10px; align-items:center;">
+          <label class="checkbox-label">
+            <input type="checkbox" id="toggle-historical" checked onchange="renderGraph()" /> Historical
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="toggle-rejected" checked onchange="renderGraph()" /> Rejected
+          </label>
+          <button onclick="fitGraph()" style="padding:4px 9px;">Fit</button>
+        </div>
+      </div>
+
+      <div class="legend">
+        <span><i class="dot" style="background:var(--current)"></i>Current</span>
+        <span><i class="dot" style="background:var(--historical)"></i>Historical</span>
+        <span><i class="dot" style="background:var(--disputed)"></i>Disputed</span>
+        <span><i class="dot" style="background:var(--rejected)"></i>Rejected</span>
+        <span style="margin-left:auto;"></span>
+        <span><i class="line-swatch" style="background:var(--supersedes)"></i>SUPERSEDES</span>
+        <span><i class="line-swatch" style="background:var(--disputed)"></i>CONTRADICTS</span>
+        <span><i class="line-swatch" style="background:var(--depends)"></i>DEPENDS_ON</span>
+        <span><i class="line-swatch" style="background:var(--modifies)"></i>MODIFIES</span>
+        <span><i class="line-swatch" style="background:var(--coexists)"></i>COEXISTS_WITH</span>
+      </div>
+
+      <div id="graph-container"></div>
+
+      <div class="node-inspector" id="node-inspector">
+        <span class="muted">Click any node or edge in the graph to inspect provenance, temporal window, confidence breakdown, dependencies, and rationale.</span>
+      </div>
+    </section>
+
+    <!-- RIGHT: QUERY, TIMELINE & CONFLICTS -->
+    <section class="panel">
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('query', this)">Query &amp; Retrieval</button>
+        <button class="tab-btn" onclick="switchTab('timeline', this)">Entity Timeline</button>
+        <button class="tab-btn" id="tab-btn-conflicts" onclick="switchTab('conflicts', this)">Conflicts</button>
+      </div>
+
+      <div class="panel-body">
+        <!-- TAB: QUERY -->
+        <div id="tab-query">
+          <form onsubmit="runQuery(event)">
+            <label for="q-text">Query</label>
+            <input id="q-text" value="What Python version does Server A use?" required />
+
+            <div class="row-2">
+              <div>
+                <label for="q-context">Context Filter</label>
+                <input id="q-context" placeholder="e.g., env:prod" />
+              </div>
+              <div>
+                <label for="q-asof">Point-in-Time (as_of UTC)</label>
+                <div style="display:flex; gap:4px; align-items:center; margin-bottom:10px;">
+                  <input id="q-asof" style="margin-bottom:0; flex:1;" placeholder="e.g., 2026-02-25T00:00:00Z"
+                    oninput="syncPickerFromText('q-asof', 'q-asof-picker')" />
+                  <input id="q-asof-picker" type="datetime-local" style="margin-bottom:0; width:38px; padding:6px 3px;"
+                    title="Pick UTC as_of date/time"
+                    onchange="syncTextFromPicker('q-asof-picker', 'q-asof')" />
+                  <button type="button" onclick="clearTimestamp('q-asof', 'q-asof-picker')" style="padding:7px 7px;" title="Clear as_of">×</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="preset-chips">
+              <button type="button" class="chip" onclick="quickQuery('Server A Python version', '', '')">Current Server A</button>
+              <button type="button" class="chip" onclick="quickQuery('Server A Python version', '', '2026-02-01T00:00:00Z')">Server A (Feb 2026)</button>
+              <button type="button" class="chip" onclick="quickQuery('Billing API', '', '')">Billing API + Deps</button>
+              <button type="button" class="chip" onclick="quickQuery('Payment Gateway', 'env:staging', '')">Gateway (Staging)</button>
+            </div>
+
+            <button type="submit" class="primary" style="width:100%;">Retrieve Memories</button>
+          </form>
+
+          <div id="query-results" style="margin-top:12px;"></div>
+        </div>
+
+        <!-- TAB: TIMELINE -->
+        <div id="tab-timeline" style="display:none;">
+          <div class="row-2" style="align-items:end;">
+            <div>
+              <label for="tl-entity">Entity</label>
+              <select id="tl-entity-select" onchange="document.getElementById('tl-entity').value=this.value; loadTimeline();"></select>
+            </div>
+            <div>
+              <label for="tl-entity">Or Custom Entity</label>
+              <input id="tl-entity" value="Server A" />
+            </div>
+          </div>
+          <button class="primary" style="width:100%; margin-bottom:10px;" onclick="loadTimeline()">Load Entity Timeline</button>
+          <div id="timeline-results"></div>
+        </div>
+
+        <!-- TAB: CONFLICTS -->
+        <div id="tab-conflicts" style="display:none;">
+          <div id="conflicts-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SOURCE_REL = {
+      telemetry: 0.95,
+      deployment_log: 0.92,
+      official_doc: 0.90,
+      runbook: 0.88,
+      engineer: 0.85,
+      meeting_notes: 0.72,
+      slack: 0.65,
+      rumor: 0.22,
+    };
+
+    const STATUS_COLORS = {
+      current: { background: "#065f46", border: "#10b981", highlight: { background: "#047857", border: "#34d399" } },
+      historical: { background: "#1e293b", border: "#64748b", highlight: { background: "#334155", border: "#94a3b8" } },
+      disputed: { background: "#7f1d1d", border: "#ef4444", highlight: { background: "#991b1b", border: "#f87171" } },
+      rejected: { background: "#27272a", border: "#52525b", highlight: { background: "#3f3f46", border: "#71717a" } },
+    };
+
+    const EDGE_COLORS = {
+      SUPERSEDES: { color: "#f59e0b", dashes: false },
+      CONTRADICTS: { color: "#ef4444", dashes: [6, 4] },
+      DEPENDS_ON: { color: "#38bdf8", dashes: false },
+      MODIFIES: { color: "#a855f7", dashes: false },
+      COEXISTS_WITH: { color: "#14b8a6", dashes: [2, 4] },
+    };
+
+    let graphData = { nodes: [], edges: [], conflicts: [], stats: {} };
+    let network = null;
+
+    function esc(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function fmtDate(iso) {
+      if (!iso) return "present";
+      const parsed = new Date(iso);
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toISOString().replace("T", " ").slice(0, 19) + "Z";
+      }
+      return String(iso).replace("T", " ").slice(0, 19) + "Z";
+    }
+
+    function syncTextFromPicker(pickerId, textId) {
+      const val = document.getElementById(pickerId).value;
+      if (val) {
+        document.getElementById(textId).value = val.length === 16 ? `${val}:00Z` : `${val}Z`;
+      }
+    }
+
+    function syncPickerFromText(textId, pickerId) {
+      const raw = document.getElementById(textId).value.trim();
+      const picker = document.getElementById(pickerId);
+      const m = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+      if (m) {
+        picker.value = `${m[1]}T${m[2]}`;
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+        picker.value = `${raw}T00:00`;
+      } else if (!raw) {
+        picker.value = "";
+      }
+    }
+
+    function setTimestampNow() {
+      const iso = new Date().toISOString().slice(0, 19) + "Z";
+      document.getElementById("in-timestamp").value = iso;
+      syncPickerFromText("in-timestamp", "in-timestamp-picker");
+    }
+
+    function clearTimestamp(textId, pickerId) {
+      document.getElementById(textId).value = "";
+      document.getElementById(pickerId).value = "";
+    }
+
+    function syncDefaultReliability() {
+      const st = document.getElementById("in-source-type").value;
+      const val = SOURCE_REL[st] ?? 0.75;
+      document.getElementById("in-reliability").value = val;
+      document.getElementById("rel-val").textContent = val.toFixed(2);
+    }
+
+    function fillPreset(kind) {
+      const presets = {
+        migration: {
+          content: "Server A migrated to Python 3.13.",
+          entity: "Server A",
+          context: "env:prod, team:platform",
+          source: "deploy-bot",
+          type: "deployment_log",
+          rel: 0.96,
+          depends: ""
+        },
+        refine: {
+          content: "Server A uses Python 3.12 with uvloop async worker and gRPC HTTP/2.",
+          entity: "Server A",
+          context: "env:prod, team:platform",
+          source: "sre-lead",
+          type: "engineer",
+          rel: 0.89,
+          depends: ""
+        },
+        staging: {
+          content: "Server A uses Python 3.11.",
+          entity: "Server A",
+          context: "env:staging, team:platform",
+          source: "staging-ci",
+          type: "telemetry",
+          rel: 0.93,
+          depends: ""
+        },
+        rumor: {
+          content: "Server A uses Ruby 2.7 maybe.",
+          entity: "Server A",
+          context: "env:prod",
+          source: "anon-rumor",
+          type: "rumor",
+          rel: 0.15,
+          depends: ""
+        }
+      };
+      const p = presets[kind];
+      document.getElementById("in-content").value = p.content;
+      document.getElementById("in-entity").value = p.entity;
+      document.getElementById("in-context").value = p.context;
+      document.getElementById("in-source").value = p.source;
+      document.getElementById("in-source-type").value = p.type;
+      document.getElementById("in-reliability").value = p.rel;
+      document.getElementById("rel-val").textContent = p.rel.toFixed(2);
+      document.getElementById("in-depends").value = p.depends;
+      clearTimestamp("in-timestamp", "in-timestamp-picker");
+    }
+
+    async function refreshGraph(autoSeedIfEmpty = false) {
+      const res = await fetch("/api/graph");
+      graphData = await res.json();
+      if (autoSeedIfEmpty && graphData.stats.total_nodes === 0) {
+        await loadScenario("all");
+        return;
+      }
+      updateStats();
+      populateEntitySelect();
+      renderGraph();
+      renderConflictsList();
+      if ((graphData.stats?.total_nodes ?? 0) === 0) {
+        document.getElementById("node-inspector").innerHTML =
+          `<span class="muted">Clean workspace (0 memories). Ingest a memory on the left or click a scenario button above to populate the graph.</span>`;
+      }
+    }
+
+    function updateStats() {
+      const s = graphData.stats || {};
+      document.getElementById("stat-current").textContent = s.current ?? 0;
+      document.getElementById("stat-historical").textContent = s.historical ?? 0;
+      document.getElementById("stat-disputed").textContent = s.disputed ?? 0;
+      document.getElementById("stat-rejected").textContent = s.rejected ?? 0;
+      document.getElementById("stat-conflicts").textContent = s.unresolved_conflicts ?? 0;
+      const cBtn = document.getElementById("tab-btn-conflicts");
+      if (cBtn) {
+        const totalConf = (graphData.conflicts || []).length;
+        const unresolved = s.unresolved_conflicts ?? 0;
+        cBtn.textContent = unresolved > 0 ? `Conflicts (${unresolved} open)` : (totalConf > 0 ? `Conflicts (${totalConf})` : "Conflicts");
+      }
+    }
+
+    function populateEntitySelect() {
+      const select = document.getElementById("tl-entity-select");
+      const entities = [...new Set(graphData.nodes.map(n => n.entity))].sort();
+      const prev = select.value;
+      select.innerHTML = entities.map(e => `<option value="${esc(e)}">${esc(e)}</option>`).join("");
+      if (entities.includes(prev)) {
+        select.value = prev;
+      } else if (entities.includes("Server A")) {
+        select.value = "Server A";
+      }
+      if (select.value) {
+        document.getElementById("tl-entity").value = select.value;
+      }
+    }
+
+    function renderGraph() {
+      const showHist = document.getElementById("toggle-historical").checked;
+      const showRej = document.getElementById("toggle-rejected").checked;
+
+      const visibleNodes = graphData.nodes.filter(n => {
+        if (!showHist && n.status === "historical") return false;
+        if (!showRej && n.status === "rejected") return false;
+        return true;
+      });
+      const visibleIds = new Set(visibleNodes.map(n => n.id));
+
+      const visNodes = visibleNodes.map(n => {
+        const col = STATUS_COLORS[n.status] || STATUS_COLORS.current;
+        const shortText = n.content.length > 44 ? n.content.slice(0, 41) + "..." : n.content;
+        const ctxTag = n.context && n.context.length ? `\n[${n.context.join(", ")}]` : "";
+        return {
+          id: n.id,
+          label: `${n.entity}\n${shortText}${ctxTag}`,
+          color: col,
+          shape: "box",
+          margin: 8,
+          borderWidth: n.status === "disputed" ? 2.5 : 1.5,
+          shapeProperties: { borderDashes: n.status === "historical" ? [5, 4] : false },
+          font: { color: n.status === "rejected" ? "#a1a1aa" : "#f1f5f9", size: 12, face: "Inter" },
+        };
+      });
+
+      const visEdges = graphData.edges
+        .filter(e => visibleIds.has(e.source_id) && visibleIds.has(e.target_id))
+        .map(e => {
+          const style = EDGE_COLORS[e.edge_type] || { color: "#94a3b8", dashes: false };
+          return {
+            id: e.id,
+            from: e.source_id,
+            to: e.target_id,
+            label: e.edge_type,
+            arrows: e.edge_type === "COEXISTS_WITH" ? "" : "to",
+            dashes: style.dashes,
+            color: { color: style.color, highlight: "#ffffff" },
+            font: { color: style.color, size: 10, strokeWidth: 3, strokeColor: "#0b1120" },
+            smooth: { type: "curvedCW", roundness: 0.14 },
+          };
+        });
+
+      const container = document.getElementById("graph-container");
+      const data = { nodes: new vis.DataSet(visNodes), edges: new vis.DataSet(visEdges) };
+      const options = {
+        physics: {
+          enabled: true,
+          barnesHut: { gravitationalConstant: -4200, springLength: 165, damping: 0.25 },
+          stabilization: { iterations: 120 },
+        },
+        interaction: { hover: true, tooltipDelay: 120 },
+      };
+
+      if (network) network.destroy();
+      network = new vis.Network(container, data, options);
+      network.on("click", params => {
+        if (params.nodes.length > 0) {
+          inspectNode(params.nodes[0]);
+        } else if (params.edges.length > 0) {
+          inspectEdge(params.edges[0]);
+        }
+      });
+    }
+
+    function fitGraph() {
+      if (network) network.fit({ animation: true });
+    }
+
+    function inspectNode(nodeId) {
+      const node = graphData.nodes.find(n => n.id === nodeId);
+      if (!node) return;
+      const muts = (node.mutation_history || [])
+        .map(m => `<li class="mono">[${fmtDate(m.timestamp)}] <b>${esc(m.action)}</b>: ${esc(m.reason)}</li>`)
+        .join("");
+      const ctxHtml = (node.context || []).map(c => `<span class="tag">${esc(c)}</span>`).join("") || `<span class="tag">global</span>`;
+      const relatedEdges = graphData.edges.filter(e => e.source_id === node.id || e.target_id === node.id);
+      const depHtml = relatedEdges.length
+        ? relatedEdges.map(e => {
+            const otherId = e.source_id === node.id ? e.target_id : e.source_id;
+            const other = graphData.nodes.find(n => n.id === otherId);
+            const dir = e.source_id === node.id ? "&rarr;" : "&larr;";
+            return `<span class="tag">${esc(e.edge_type)} ${dir} ${esc(other ? other.entity : otherId)}</span>`;
+          }).join("")
+        : `<span class="muted">None</span>`;
+
+      document.getElementById("node-inspector").innerHTML = `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+          <div>
+            <b>${esc(node.entity)}</b> <span class="muted">(${esc(node.slot)})</span>
+            <span class="badge status-${esc(node.status)}" style="margin-left:6px;">${esc(node.status)}</span>
+          </div>
+          <span class="mono muted">${esc(node.id)}</span>
+        </div>
+        <div style="margin-bottom:6px;">${esc(node.content)}</div>
+        <div style="margin-bottom:6px;">${ctxHtml}</div>
+        <div class="muted" style="margin-bottom:6px;">
+          <b>Valid:</b> ${fmtDate(node.valid_from)} &rarr; ${fmtDate(node.valid_to)} |
+          <b>Ingested:</b> ${fmtDate(node.ingested_at)} |
+          <b>Confidence:</b> ${(node.confidence * 100).toFixed(1)}%
+        </div>
+        <div class="muted" style="margin-bottom:6px;">
+          <b>Provenance:</b> ${esc(node.provenance.source_name)} (${esc(node.provenance.source_type)}, rel=${node.provenance.reliability.toFixed(2)}) &mdash; "${esc(node.provenance.evidence_snippet)}"
+        </div>
+        <div style="margin-bottom:6px;"><b>Relationships:</b> ${depHtml}</div>
+        <div><b>Mutation History:</b><ul style="margin:4px 0 0 16px; padding:0;">${muts}</ul></div>
+      `;
+    }
+
+    function inspectEdge(edgeId) {
+      const edge = graphData.edges.find(e => e.id === edgeId);
+      if (!edge) return;
+      const src = graphData.nodes.find(n => n.id === edge.source_id);
+      const dst = graphData.nodes.find(n => n.id === edge.target_id);
+      const ctxHtml = (edge.context || []).map(c => `<span class="tag">${esc(c)}</span>`).join("") || `<span class="tag">global</span>`;
+      const prov = edge.provenance
+        ? `${esc(edge.provenance.source_name)} (${esc(edge.provenance.source_type)}, rel=${edge.provenance.reliability.toFixed(2)})`
+        : "system";
+      document.getElementById("node-inspector").innerHTML = `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+          <div>
+            <span class="tag">${esc(edge.edge_type)}</span>
+            <b>${esc(src ? src.entity : edge.source_id)} &rarr; ${esc(dst ? dst.entity : edge.target_id)}</b>
+          </div>
+          <span class="mono muted">${esc(edge.id)}</span>
+        </div>
+        <div style="margin-bottom:6px;"><b>Rationale:</b> ${esc(edge.rationale || "N/A")}</div>
+        <div class="muted" style="margin-bottom:6px;">
+          <b>Source:</b> ${esc(src ? src.content : edge.source_id)}<br/>
+          <b>Target:</b> ${esc(dst ? dst.content : edge.target_id)}
+        </div>
+        <div style="margin-bottom:6px;">${ctxHtml}</div>
+        <div class="muted">
+          <b>Weight:</b> ${(edge.weight * 100).toFixed(0)}% |
+          <b>Valid From:</b> ${fmtDate(edge.valid_from)} |
+          <b>Provenance:</b> ${prov}
+        </div>
+      `;
+    }
+
+    async function submitMemory(event) {
+      event.preventDefault();
+      const ctxRaw = document.getElementById("in-context").value;
+      const depsRaw = document.getElementById("in-depends").value;
+      let tsRaw = document.getElementById("in-timestamp").value.trim();
+      if (!tsRaw) {
+        const pickerVal = document.getElementById("in-timestamp-picker").value.trim();
+        if (pickerVal) {
+          tsRaw = pickerVal.length === 16 ? `${pickerVal}:00Z` : `${pickerVal}Z`;
+        }
+      }
+      const entityRaw = document.getElementById("in-entity").value.trim();
+
+      const payload = {
+        content: document.getElementById("in-content").value.trim(),
+        entity: entityRaw || null,
+        context: ctxRaw.split(",").map(s => s.trim()).filter(Boolean),
+        source_name: document.getElementById("in-source").value.trim(),
+        source_type: document.getElementById("in-source-type").value,
+        reliability: parseFloat(document.getElementById("in-reliability").value),
+        depends_on: depsRaw.split(",").map(s => s.trim()).filter(Boolean),
+        valid_from: tsRaw || null,
+      };
+
+      const res = await fetch("/api/memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = await res.json();
+      if (!res.ok) {
+        const box = document.getElementById("decision-output");
+        box.style.display = "block";
+        box.innerHTML = `<span class="badge badge-REJECT">ERROR</span> <span class="muted">${esc(JSON.stringify(result.detail || result))}</span>`;
+        return;
+      }
+      renderDecision(result);
+      if (result.graph) {
+        graphData = result.graph;
+        updateStats();
+        populateEntitySelect();
+        renderGraph();
+        renderConflictsList();
+      } else {
+        await refreshGraph(false);
+      }
+      inspectNode(result.node.id);
+    }
+
+    function renderDecision(res) {
+      const box = document.getElementById("decision-output");
+      box.style.display = "block";
+      const edgesHtml = (res.edges_created || [])
+        .map(e => `<span class="tag">${esc(e.edge_type)} &rarr; ${esc(e.target_id)}</span>`)
+        .join("") || `<span class="muted">${res.decision === "ADD" ? "None (first active memory)" : "None"}</span>`;
+      const ctxHtml = (res.node && res.node.context && res.node.context.length)
+        ? res.node.context.map(c => `<span class="tag">${esc(c)}</span>`).join("")
+        : `<span class="tag">global</span>`;
+      box.innerHTML = `
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+          <div>
+            <span class="badge badge-${esc(res.decision)}">${esc(res.decision)}</span>
+            <span class="badge status-${esc(res.node.status)}" style="margin-left:4px;">${esc(res.node.status)}</span>
+          </div>
+          <span class="mono">Conf: ${(res.confidence_breakdown.final_score * 100).toFixed(1)}%</span>
+        </div>
+        <div style="font-size:12.5px; margin-bottom:6px;">${esc(res.rationale)}</div>
+        <div class="muted" style="margin-bottom:4px;">
+          <b>Extracted:</b> entity=<code>${esc(res.extracted_claim.entity)}</code>,
+          slot=<code>${esc(res.extracted_claim.slot)}</code>,
+          value=<code>${esc(res.extracted_claim.value)}</code>
+        </div>
+        <div class="muted" style="margin-bottom:4px;"><b>Context:</b> ${ctxHtml}</div>
+        <div class="muted"><b>Edges:</b> ${edgesHtml}</div>
+      `;
+    }
+
+    async function loadScenario(name) {
+      const res = await fetch("/api/scenarios/load", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scenario: name, reset: true }),
+      });
+      const data = await res.json();
+      if (data.decisions && data.decisions.length > 0) {
+        renderDecision(data.decisions[data.decisions.length - 1]);
+      }
+      await refreshGraph(false);
+      await loadTimeline();
+      await runQuery();
+    }
+
+    async function resetMesh() {
+      await fetch("/api/reset", { method: "POST" });
+      document.getElementById("decision-output").style.display = "none";
+      document.getElementById("query-results").innerHTML = "";
+      document.getElementById("timeline-results").innerHTML = "";
+      clearTimestamp("in-timestamp", "in-timestamp-picker");
+      clearTimestamp("q-asof", "q-asof-picker");
+      await refreshGraph(false);
+    }
+
+    function quickQuery(q, ctx, asOf) {
+      document.getElementById("q-text").value = q;
+      document.getElementById("q-context").value = ctx;
+      document.getElementById("q-asof").value = asOf;
+      syncPickerFromText("q-asof", "q-asof-picker");
+      runQuery();
+    }
+
+    async function runQuery(event) {
+      if (event) event.preventDefault();
+      const q = document.getElementById("q-text").value.trim();
+      if (!q) return;
+      const ctxRaw = document.getElementById("q-context").value.trim();
+      let asOfRaw = document.getElementById("q-asof").value.trim();
+      if (!asOfRaw) {
+        const pickerVal = document.getElementById("q-asof-picker").value.trim();
+        if (pickerVal) {
+          asOfRaw = pickerVal.length === 16 ? `${pickerVal}:00Z` : `${pickerVal}Z`;
+        }
+      }
+
+      const payload = {
+        query: q,
+        context: ctxRaw ? ctxRaw.split(",").map(s => s.trim()).filter(Boolean) : [],
+        as_of: asOfRaw || null,
+        include_historical: true,
+        include_dependencies: true,
+      };
+      const res = await fetch("/api/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById("query-results").innerHTML = `<div class="card-item conflict-card">${esc(JSON.stringify(data.detail || data))}</div>`;
+        return;
+      }
+      renderQueryResults(data);
+    }
+
+    function renderQueryResults(data) {
+      const el = document.getElementById("query-results");
+      let html = `<div class="answer-box"><b>Synthesis:</b> ${esc(data.synthesized_answer)}</div>`;
+
+      if (data.conflict_warnings && data.conflict_warnings.length) {
+        html += `<label>Conflict Warnings</label>`;
+        html += data.conflict_warnings.map(w => `
+          <div class="card-item conflict-card">
+            <b>[${esc(w.severity.toUpperCase())}] ${esc(w.entity)}</b>: ${esc(w.message)}
+          </div>
+        `).join("");
+      }
+
+      const activeLabel = data.as_of ? `Valid as of ${fmtDate(data.as_of)}` : "Active Facts";
+      html += `<label>${activeLabel} (${data.active_facts.length})</label>`;
+      html += data.active_facts.length
+        ? data.active_facts.map(n => `
+          <div class="card-item">
+            <div style="display:flex; justify-content:space-between; gap:6px;">
+              <b>${esc(n.entity)}</b>
+              <span>
+                ${data.as_of ? `<span class="badge badge-ADD" style="margin-right:4px;">valid as of</span>` : ""}
+                <span class="badge status-${esc(n.status)}">${esc(n.status)}</span>
+              </span>
+            </div>
+            <div style="margin:4px 0;">${esc(n.content)}</div>
+            <div class="muted">
+              ${(n.context || []).map(c => `<span class="tag">${esc(c)}</span>`).join("")}
+              value=<code>${esc(n.value)}</code> · conf=${(n.confidence * 100).toFixed(0)}% · from ${fmtDate(n.valid_from)}
+            </div>
+          </div>
+        `).join("")
+        : `<div class="muted" style="margin-bottom:8px;">No active facts matched.</div>`;
+
+      if (data.dependencies && data.dependencies.length) {
+        html += `<label>Dependencies (${data.dependencies.length})</label>`;
+        html += data.dependencies.map(d => `
+          <div class="card-item">
+            <b>${esc(d.from_entity)} &rarr; ${esc(d.to_entity)}</b>
+            <span class="badge status-${esc(d.to_status)}" style="float:right;">${esc(d.to_status)}</span>
+            <div class="muted" style="margin-top:3px;">${esc(d.to_content)}</div>
+          </div>
+        `).join("");
+      }
+
+      if (data.historical_transitions && data.historical_transitions.length) {
+        html += `<label>Historical Transitions (${data.historical_transitions.length})</label>`;
+        html += data.historical_transitions.map(h => `
+          <div class="card-item">
+            <span class="badge status-historical">historical</span>
+            <span style="margin-left:6px;">${esc(h.content)}</span>
+            <div class="muted" style="margin-top:3px;">${fmtDate(h.valid_from)} &rarr; ${fmtDate(h.valid_to)}</div>
+          </div>
+        `).join("");
+      }
+
+      if (data.citations && data.citations.length) {
+        html += `<label>Provenance Citations</label>`;
+        html += data.citations.map(c => `<div class="card-item mono">${esc(c.formatted)}</div>`).join("");
+      }
+      el.innerHTML = html;
+    }
+
+    async function loadTimeline() {
+      const entity = document.getElementById("tl-entity").value.trim();
+      if (!entity) return;
+      const res = await fetch(`/api/timeline/${encodeURIComponent(entity)}`);
+      const data = await res.json();
+      const el = document.getElementById("timeline-results");
+      if (!data.timeline || !data.timeline.length) {
+        el.innerHTML = `<div class="muted">No timeline entries for "${esc(entity)}".</div>`;
+        return;
+      }
+      el.innerHTML = data.timeline.map(t => `
+        <div class="card-item">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="mono muted">${fmtDate(t.valid_from)} &rarr; ${fmtDate(t.valid_to)}</span>
+            <span class="badge status-${esc(t.status)}">${esc(t.status)}</span>
+          </div>
+          <div style="margin:5px 0; font-weight:600;">${esc(t.content)}</div>
+          <div class="muted">
+            slot: <code>${esc(t.slot)}</code> · source: ${esc(t.source_name)} (${esc(t.source_type)}) · conf ${(t.confidence * 100).toFixed(0)}%
+          </div>
+          ${t.transition_types && t.transition_types.length ? `<div style="margin-top:4px;">${t.transition_types.map(tt => `<span class="tag">Replaced/Modified by ${esc(tt)}</span>`).join("")}</div>` : ""}
+        </div>
+      `).join("");
+    }
+
+    function renderConflictsList() {
+      const el = document.getElementById("conflicts-list");
+      const list = graphData.conflicts || [];
+      if (!list.length) {
+        el.innerHTML = `<div class="muted">No conflicts logged yet.</div>`;
+        return;
+      }
+      el.innerHTML = list.map(c => `
+        <div class="card-item ${c.resolved ? "" : "conflict-card"}">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="badge badge-${esc(c.resolution)}">${esc(c.resolution)}</span>
+            <span class="muted">${c.resolved ? "Resolved" : "UNRESOLVED"} · ${esc(c.conflict_type)}</span>
+          </div>
+          <div style="margin-top:5px;">${esc(c.explanation)}</div>
+          <div class="mono muted" style="margin-top:4px;">${esc(c.incoming_node_id)} vs ${esc(c.existing_node_id)}</div>
+        </div>
+      `).join("");
+    }
+
+    function switchTab(name, btn) {
+      ["query", "timeline", "conflicts"].forEach(t => {
+        document.getElementById(`tab-${t}`).style.display = t === name ? "block" : "none";
+      });
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      if (name === "timeline") loadTimeline();
+      if (name === "conflicts") renderConflictsList();
+    }
+
+    window.addEventListener("DOMContentLoaded", () => refreshGraph(false));
+  </script>
+</body>
+</html>
